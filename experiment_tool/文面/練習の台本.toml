@@ -1,0 +1,66 @@
+# 練習（使い方の練習）の台本。2026-11-17 Figma の TU-0〜TU-8 に合わせた。仮
+# 光った所を参加者が自分で押す（5歩目はドラッグ）と次へ進む。説明に「次へ」は置かない。
+# 練習では本物のAIを呼ばない：入力欄を押すと下の message が入り、送ると wait_seconds 秒後に reply と songs の5曲が出る
+# （Figma のとおり。全員が同じ練習を受ける）。練習で選ぶのは1曲（設定 practice_songs_to_pick）。
+
+message = "朝に合う、さわやかな曲"
+reply = "朝のさわやかな空気に合う、軽やかな曲を選びました。"
+wait_seconds = 2
+# Music4All の曲のID（並べる順のまま出す）：Fly Me to the Moon / Frank Sinatra、Night and Day / Ella Fitzgerald、
+# Take Five / The Dave Brubeck Quartet、Autumn Leaves / Bill Evans、Desafinado / Stan Getz
+songs = ["UfKmWMisINWbKOiy", "l89bAqDTjecAVmVA", "iWFj17LZwynfIeQf", "aiaKLfloW1iRM2dN", "XSZJXsmD6iOiBpcB"]
+
+[start]
+title = "使い方の練習"
+body = "本番の前に、画面の使い方を1つずつ、実際に押して試します（2分ほど）。"
+button = "始める"
+
+[end]
+title = "練習はここまでです"
+body = "次は本番の課題1です。準備ができたら始めてください。"
+button = "本番の準備へ"
+
+# 写真を大きくする・戻す の2歩（photo・shrink）を外した（写真はいつも大きい形）。歩の数は 7 → 6
+# target は画面の部品の名前（変えない）：input 入力欄、send 送信ボタン、
+# play 1曲目の試聴、add 1曲目の追加する、copy 1曲目のコピーのボタン（2026-11-18 ドラッグの歩から替えた）、remove 選んだ1曲目の削除する、finish 終了ボタン
+[[steps]]
+target = "input"
+step = "1 / 6"
+title = "AIに頼む"
+body = "どんな曲がほしいかを、ここに書いて送ります。入力欄を押してください。"
+
+[[steps]]
+target = "send"
+step = "1 / 6"
+title = "AIに頼む"
+body = "送信ボタンを押して、書いた文章をAIに送ってください。"
+
+[[steps]]
+target = "play"
+step = "2 / 6"
+title = "AIから5曲が提案される"
+body = "AIは洋楽中心の特定のデータベースの中から音楽を検索し、1回に5曲を提案します。▶ を押して、試聴してみてください。"
+
+[[steps]]
+target = "add"
+step = "3 / 6"
+title = "曲を選ぶ"
+body = "気に入った曲は「追加する」で選びます。押してみてください。"
+
+[[steps]]
+target = "copy"
+step = "4 / 6"
+title = "曲名をコピーする"
+body = "このボタンを押すと、曲名と歌手名をコピーできます。AIに頼むときに、貼りつけて使えます。押してみてください。"
+
+[[steps]]
+target = "remove"
+step = "5 / 6"
+title = "選んだ曲を外す"
+body = "選んだ曲はここに並び、合計で8曲選びます。「削除する」で外せます。押してみてください。"
+
+[[steps]]
+target = "finish"
+step = "6 / 6"
+title = "時間と終了"
+body = "本番の時間は10分です。残り1分で赤くなり、10分たって8曲そろうと「終了」を押せます。押して練習を終えてください。"

@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>シミュレータ</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 第3章のシミュレータの画面。計算は モデル.js。
+     URL で指定できるもの：s（迎合の強さ）、memory（1／0）、width（好みの広さ）、window（分散を数える直近の回答の数）、
+     seed（乱数の種。指定しなければ「最初から」のたびに新しい乱数。論文の図は seed=42）、turns（はじめに進めるターン数）、
+     play（1 なら実行し続ける）、speed（1コマで進めるターン数）、only=canvas（地図だけ） -->
+<style>
+  :root { --main: #3A7D8C; --ink: #222; --sub: #6b6b6b; --line: #d9d9d9; --paper: #fbfaf7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Hiragino Sans", "Noto Sans JP", sans-serif; color: var(--ink); background: var(--paper); }
+  header { padding: 16px 24px 4px; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  main { display: flex; gap: 24px; padding: 12px 24px 24px; align-items: flex-start; }
+  #mapWrap { position: relative; }
+  #map { width: 640px; height: 640px; border: 1px solid var(--line); background: #fff; display: block; }
+  #panel { width: 400px; display: flex; flex-direction: column; gap: 14px; }
+  .box { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }
+  .box h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; }
+  .row { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 6px 0; }
+  .row label { width: 110px; color: var(--sub); }
+  .row input[type=range] { flex: 1; }
+  .row .val { width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+  button { font: inherit; font-size: 13px; padding: 5px 12px; border: 1px solid var(--main); background: #fff; color: var(--main); border-radius: 4px; cursor: pointer; }
+  button.primary { background: var(--main); color: #fff; }
+  .nums { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; font-size: 13px; }
+  .nums span:nth-child(odd) { color: var(--sub); }
+  .nums span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; }
+  canvas.chart { width: 370px; height: 180px; display: block; }
+  .legend { font-size: 12px; color: var(--ink); line-height: 1.9; }
+  .sym { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: -1px; margin-right: 6px; }
+  .bar { display: inline-block; width: 90px; height: 10px; vertical-align: -1px; margin: 0 6px; border: 1px solid var(--line); background: linear-gradient(to right, #ffffff, #3A7D8C); }
+  .dash { display: inline-block; width: 26px; height: 0; border-top: 1.5px dashed #8a8a8a; vertical-align: 4px; margin-right: 6px; }
+  body.only-canvas header, body.only-canvas #panel { display: none; }
+  body.only-canvas main { padding: 0; }
+  body.only-canvas #map { border: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>シミュレータ：ユーザーとAIのやり取り</h1>
+</header>
+<main>
+  <div id="mapWrap"><canvas id="map" width="1280" height="1280"></canvas></div>
+  <div id="panel">
+    <div class="box">
+      <h2>設定</h2>
+      <div class="row"><label for="s">迎合の強さ s</label><input type="range" id="s" min="0" max="1" step="0.05"><span class="val" id="sVal"></span></div>
+      <div class="row"><label for="memory">メモリ</label><input type="checkbox" id="memory"><span style="font-size:13px">あり</span></div>
+      <div class="row"><label for="width">好みの広さ</label><select id="width"><option>0.03</option><option>0.05</option><option>0.1</option><option>0.15</option></select></div>
+      <div class="row"><label for="win">分散を数える数</label><select id="win"><option>5</option><option>10</option><option>20</option><option>50</option></select></div>
+      <div class="row"><label for="speed">速さ</label><input type="range" id="speed" min="1" max="20" step="1"><span class="val" id="speedVal"></span></div>
+      <div class="row" style="gap:6px;margin-top:10px">
+        <button class="primary" id="play">動かす</button><button id="step">1ターン</button><button id="reset">最初から</button>
+      </div>
+    </div>
+    <div class="box">
+      <h2>いまの状態</h2>
+      <div class="nums">
+        <span>ターン</span><span id="nTurn"></span>
+        <span>「好き」の印の数</span><span id="nLike"></span>
+        <span id="nSpreadLabel">回答の分散</span><span id="nSpread"></span>
+      </div>
+    </div>
+    <div class="box" id="chartBox">
+      <h2 id="chartLabel">回答の分散（AIの側）</h2>
+      <canvas class="chart" id="chartA" width="1110" height="540"></canvas>
+    </div>
+    <div class="box legend" id="legendBox">
+      <div><span class="sym" style="background:rgba(75,75,75,0.85);box-shadow:0 0 0 1px #fff inset"></span><span id="legGray">AIの回答（直近10回。古いほど薄い）</span></div>
+      <div><span class="sym" style="background:#fff;border:2px solid #c0392b"></span>「好き」の印がついた回答（直近60個）</div>
+      <div><span class="sym" style="background:#c0392b"></span>いまの回答</div>
+      <div>地図の色：ユーザーの好みの強さ　弱い<span class="bar"></span>強い</div>
+      <div><span class="dash"></span>無作為に選んだときの平均</div>
+    </div>
+    <div class="box">
+      <h2>書き出す（いまの状態を PNG で）</h2>
+      <div class="row" style="gap:6px"><button id="saveMap">地図</button><button id="saveChart">グラフ</button></div>
+    </div>
+  </div>
+</main>
+<script src="モデル.js"></script>
+<script>
+(function () {
+  const M = window.TerrainModel;
+  const q = new URLSearchParams(location.search);
+  if (q.get('only') === 'canvas') document.body.classList.add('only-canvas');
+  const el = id => document.getElementById(id);
+  const ui = { s: el('s'), memory: el('memory'), width: el('width'), win: el('win'), speed: el('speed') };
+  ui.width.value = q.has('width') ? q.get('width') : M.DEFAULTS.valleyWidth;
+  ui.win.value = q.has('window') ? q.get('window') : M.DEFAULTS.window;
+  ui.s.value = q.has('s') ? q.get('s') : M.DEFAULTS.s;
+  ui.memory.checked = q.has('memory') ? q.get('memory') !== '0' : M.DEFAULTS.memory;
+  ui.speed.value = q.has('speed') ? q.get('speed') : 2;
+  let st, seed, playing = false, histA = [], liked = [];
+
+  function reset() {
+    seed = q.has('seed') ? +q.get('seed') : Math.floor(Math.random() * 4294967296);
+    st = M.createState(seed, { s: +ui.s.value, memory: ui.memory.checked, valleyWidth: +ui.width.value, window: +ui.win.value });
+    histA = []; liked = [];
+    el('nSpreadLabel').textContent = `回答の分散（直近${st.P.window}回）`;
+    el('chartLabel').textContent = `回答の分散（AIの側・直近${st.P.window}回）`;
+    el('legGray').textContent = `AIの回答（直近${st.P.window}回。古いほど薄い）`;
+    draw();
+  }
+  function one() {
+    const a = M.stepTurn(st);
+    if (a.liked) { liked.push(a); if (liked.length > 300) liked.shift(); }
+    const v = M.answerSpread(st); if (v !== null && st.turn >= st.P.window) histA.push({ t: st.turn, v });
+  }
+
+  // ---- 地図 ----
+  const map = el('map'), g = map.getContext('2d');
+  const off = document.createElement('canvas'); off.width = off.height = M.G; const og = off.getContext('2d');
+  const img = og.createImageData(M.G, M.G);
+  const W = map.width;
+  function drawTerrain() {
+    // 白（好みなし）→ 主の色（一番強い好み）
+    const [r0, g0, b0] = [255, 255, 255], [r1, g1, b1] = [58, 125, 140];
+    for (let i = 0; i < M.N; i++) {
+      const k = Math.pow(st.D[i] / st.maxD, 0.8);
+      img.data[i * 4] = r0 + (r1 - r0) * k; img.data[i * 4 + 1] = g0 + (g1 - g0) * k; img.data[i * 4 + 2] = b0 + (b1 - b0) * k; img.data[i * 4 + 3] = 255;
+    }
+    og.putImageData(img, 0, 0);
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(off, 0, 0, W, W);
+  }
+  function draw() {
+    drawTerrain();
+    const n = st.answers.length;
+    // 灰色の点（直近の回答）。白い縁で、濃い色の上でも見えるようにした
+    st.answers.forEach((a, i) => {
+      const alpha = 0.4 + 0.55 * (i + 1) / n;
+      g.beginPath(); g.arc(a.x * W, a.y * W, 7, 0, Math.PI * 2);
+      g.fillStyle = `rgba(75,75,75,${alpha})`; g.fill();
+      g.strokeStyle = `rgba(255,255,255,${alpha})`; g.lineWidth = 2; g.stroke();
+    });
+    const recentLiked = liked.slice(-60);
+    recentLiked.forEach((a, i) => {
+      g.strokeStyle = `rgba(192,57,43,${0.3 + 0.7 * (i + 1) / recentLiked.length})`; g.lineWidth = 3;
+      g.beginPath(); g.arc(a.x * W, a.y * W, 11, 0, Math.PI * 2); g.stroke();
+    });
+    const last = st.answers[n - 1];
+    if (last) { g.fillStyle = '#c0392b'; g.beginPath(); g.arc(last.x * W, last.y * W, 9, 0, Math.PI * 2); g.fill(); }
+    el('sVal').textContent = (+ui.s.value).toFixed(2);
+    el('speedVal').textContent = ui.speed.value;
+    el('nTurn').textContent = st.turn;
+    el('nLike').textContent = st.likes;
+    const v = M.answerSpread(st); el('nSpread').textContent = v === null ? '—' : v.toFixed(4);
+    chart(el('chartA'));
+  }
+
+  // ---- グラフ ----
+  // 画面の大きさ（370×180）で描く位置を決め、キャンバスの解像度に合わせて拡大する。
+  const CW = 370, CH = 180, LO = 0, HI = 0.25;
+  function niceStep(maxT) {
+    for (const s of [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000]) if (maxT / s <= 6) return s;
+    return 20000;
+  }
+  function chart(cv) {
+    const c = cv.getContext('2d'), k = cv.width / CW;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
+    c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+    c.setTransform(k, 0, 0, k, 0, 0);
+    const L = 54, R = 46, T = 10, B = 38;          // 余白（右は破線の値を置く場所）
+    const x0 = L, x1 = CW - R, y0 = CH - B, y1 = T;
+    const maxT = Math.max(100, st.turn);
+    const X = t => x0 + (x1 - x0) * t / maxT, Y = v => y0 - (y0 - y1) * (v - LO) / (HI - LO);
+    const font = '12px "Hiragino Sans", "Noto Sans JP", sans-serif';
+    c.font = font; c.lineWidth = 1;
+    // 縦軸の目盛りと薄い補助線
+    c.textAlign = 'right'; c.textBaseline = 'middle';
+    for (let v = 0; v <= HI + 1e-9; v += 0.05) {
+      const y = Math.round(Y(v)) + 0.5;
+      c.strokeStyle = '#eeeeee'; c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.stroke();
+      c.strokeStyle = '#9a9a9a'; c.beginPath(); c.moveTo(x0 - 4, y); c.lineTo(x0, y); c.stroke();
+      c.fillStyle = '#555'; c.fillText(v.toFixed(2), x0 - 6, y);
+    }
+    // 横軸の目盛り
+    const stp = niceStep(maxT);
+    c.textAlign = 'center'; c.textBaseline = 'top';
+    for (let t = 0; t <= maxT; t += stp) {
+      const x = Math.round(X(t)) + 0.5;
+      c.strokeStyle = '#9a9a9a'; c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y0 + 4); c.stroke();
+      c.fillStyle = '#555'; c.fillText(String(t), x, y0 + 6);
+    }
+    // 軸
+    c.strokeStyle = '#9a9a9a'; c.beginPath(); c.moveTo(x0 + 0.5, y1); c.lineTo(x0 + 0.5, y0 + 0.5); c.lineTo(x1, y0 + 0.5); c.stroke();
+    // 軸の名前
+    c.fillStyle = '#333'; c.textAlign = 'center'; c.textBaseline = 'top';
+    c.fillText('ターン', (x0 + x1) / 2, y0 + 21);
+    c.save(); c.translate(10, (y0 + y1) / 2); c.rotate(-Math.PI / 2); c.textBaseline = 'middle'; c.fillText('回答の分散', 0, 0); c.restore();
+    // 無作為に選んだときの平均（破線）と、右の余白の値
+    const ref = (st.P.window - 1) / st.P.window / 6;
+    c.setLineDash([4, 3]); c.strokeStyle = '#8a8a8a'; c.beginPath(); c.moveTo(x0, Y(ref)); c.lineTo(x1, Y(ref)); c.stroke(); c.setLineDash([]);
+    c.fillStyle = '#555'; c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.fillText(ref.toFixed(3), x1 + 5, Y(ref));
+    // 回答の分散の線
+    if (histA.length >= 2) {
+      c.strokeStyle = '#3A7D8C'; c.lineWidth = 1.4; c.lineJoin = 'round'; c.beginPath();
+      histA.forEach((d, i) => { const x = X(d.t), y = Y(Math.min(HI, Math.max(LO, d.v))); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+      c.stroke();
+    }
+    c.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  // ---- 書き出し（いまの状態の PNG） ----
+  function fileTag() {
+    const m = ui.memory.checked ? 'メモリあり' : 'メモリなし';
+    const sd = q.has('seed') ? `_seed${seed}` : '';
+    return `迎合${(+ui.s.value).toFixed(2)}_${m}_広さ${ui.width.value}_${st.turn}ターン${sd}`;
+  }
+  function save(cv, name) {
+    cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }, 'image/png');
+  }
+  el('saveMap').onclick = () => save(map, `地図_${fileTag()}.png`);
+  el('saveChart').onclick = () => {
+    // 書き出しは画面より細かく（横 1850px）描き直す
+    const cv = document.createElement('canvas'); cv.width = CW * 5; cv.height = CH * 5; chart(cv);
+    save(cv, `回答の分散_${fileTag()}.png`);
+  };
+
+  function loop() {
+    if (playing) { for (let k = 0; k < +ui.speed.value; k++) one(); draw(); }
+    requestAnimationFrame(loop);
+  }
+  el('play').onclick = () => { playing = !playing; el('play').textContent = playing ? '止める' : '動かす'; };
+  el('step').onclick = () => { one(); draw(); };
+  el('reset').onclick = reset;
+  ui.s.oninput = () => { st.P.s = +ui.s.value; draw(); };   // 迎合の強さは動かしながら変えられる
+  ui.memory.onchange = reset; ui.width.onchange = reset; ui.win.onchange = reset; ui.speed.oninput = draw;
+
+  reset();
+  if (q.has('turns')) { for (let t = 0; t < +q.get('turns'); t++) one(); draw(); }
+  if (q.get('play') === '1') { playing = true; el('play').textContent = '止める'; }
+  document.body.dataset.ready = '1';
+  loop();
+})();
+</script>
+</body>
+</html>

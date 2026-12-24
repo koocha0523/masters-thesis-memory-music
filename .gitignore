@@ -1,0 +1,6 @@
+__pycache__/
+.venv/
+.DS_Store
+*.pyc
+.ruff_cache/
+.mypy_cache/

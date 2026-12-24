@@ -1,0 +1,14 @@
+[project]
+name = "memory-swap-analysis"
+version = "0.1.0"
+description = "記憶の入れ替え実験の分析の道具（事前の試しと本番の記録の分析。研究者が追って確かめられる形）"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "pandas",
+    "scipy",
+    "scikit-learn",
+    "matplotlib",
+    "tabulate",
+    "umap-learn>=0.6.0",
+]

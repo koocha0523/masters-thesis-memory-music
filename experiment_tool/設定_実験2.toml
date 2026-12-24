@@ -1,0 +1,161 @@
+# 実験2（M5 の向きを確かめる追加実験）の設定ファイル（2026-12-01 作成）。
+# 実験1の 設定.toml を写し、次の行だけを変えた（AIの設定・曲・時間・画面はすべて実験1と同じ）：
+#   [server] port、[paths] の記録・状態・割り付け表の場所と questions_file・blind_map_file、
+#   [experiment] name・prewarm_blind、[entry] recruit_until（消した）。
+# 動かし方：./実験2/実験2.sh 始める（このファイルを PILOT_CONFIG で読ませる）。実験1の 設定.toml は変えない。
+# パイロット版の設定ファイル
+# 機械やモデルによって変わる値は、すべてここに書く。プログラムの中には書かない。
+# 研究室のPCへ移すときに変える場所には「★移すとき」と書いてある（移植の手順.md も見る）。
+# パスは、このファイルのあるフォルダから見た相対パスか、絶対パスで書く。
+
+[server]
+host = "127.0.0.1"          # トンネル（cloudflared）だけがつなぐので、PCの外には直接開かない
+port = 8767                 # 実験1は 8765、デモ版は 8766
+
+[llama_server]
+# 本番のAI：llama.cpp の改良版の llama-server を、研究室のPCのグラフィックス（Vega 64）で動かす。
+# モデルは Ollama に入っている gemma4:26b のファイルをそのまま使う（同じモデル）。止まったり失敗したりしたら、下の [ollama] へ自動で切り替える。
+# 根拠：研究室のPCでAIを速くする検討.md の第7節、速さの試し_Vega64/README.md
+enabled = true               # false にすると、これまでどおり Ollama だけを使う
+url = "http://127.0.0.1:11437"
+timeout_s = 45               # この秒数で返事がなければ、止まったとみなして Ollama で作り直す（ふつうは1回 15秒以内。60秒では、切り替えた1回の待ちが124秒になった）
+retry_after_s = 600          # 切り替えたあと、この秒数たったら llama-server が戻ったかを確かめる
+binary = "~/llm/IntelMacLlamaCpp/build/bin/llama-server"     # ★移すとき：その機械での場所（init.sh が起動する）
+model_file = "~/.ollama/models/blobs/sha256-a8bdd07a49b895083bb1420bb895ad9ab3e3b8f7d5cc42c7582ca0fa765eede2"   # gemma4:26b の本体
+mtp_file = "~/.ollama/models/blobs/sha256-491f38afe0eb215a819c085110255fcebd6c68b4cc8e0f29168324ef3f913e32"     # gemma4:26b の先読み（MTP）の部品
+device = "Vega"              # 使うグラフィックス（GGML_METAL_DEVICE）。"none" にすると CPU だけで動かす
+n_cpu_moe = 9                # 30層のうち、専門家の部分を CPU に残す層の数。減らしすぎると Vega 64 の記憶からあふれて遅くなる
+threads = 8
+cache_ram_mib = 16384        # 読んだ指示とメモリを保存しておく量（メモリ1つ約230MB）
+min_p = 0.0                  # Ollama が中で使っている値に合わせる（llama-server の初めの値は 0.05 で、Ollama と違う）
+repeat_penalty = 1.0         # 同上
+
+[ollama]
+# llama-server が止まったときの控え（[llama_server] の enabled = false なら、こちらだけを使う）
+url = "http://127.0.0.1:11434"
+model = "gemma4:26b"         # 研究室のPC ＋ 26B（2026-11-16 決定）。名前に cloud がつくモデルは起動時に拒否する
+num_ctx = 8192               # AIが一度に読める長さ。メモリと会話が収まる長さ（8192以上）
+num_parallel = 1             # AIが同時に処理する数。OLLAMA_NUM_PARALLEL と同じ値にする（init.sh が読む）。1にすると、一度読んだ指示を次の問い合わせで使い回せて速い（2026-11-15 測定）
+request_timeout_s = 180      # 1回の問い合わせを諦めるまでの秒数
+max_tool_rounds = 2          # 1回の返事で使う検索の言葉の数の上限（AIが決める）
+keep_alive = "5m"            # 控えの Ollama がモデルをメモリに置いておく時間。2026-11-18：前は "24h" で起動時に読ませていたが、
+                             # 本番の llama-server（30GB）と合わせてメモリが足りなくなり（スワップ 24GB）、AIが5分の1の速さに落ちた。
+                             # いまは、llama-server が失敗したときだけ読み込み（その1回は読み込みの分だけ遅くなる）、5分使わなければ下ろす
+
+[generation]
+# 生成の設定（固定して記録する）
+temperature = 0.7
+top_p = 0.95
+top_k = 64
+seed = 42
+num_predict = 1000           # 1回の返事の最大の長さ（トークン）。2026-11-18 曲ごとの説明を書く形にしたので 450 から上げた
+think = false                # 「考える途中の文」を作らせない（作られても画面には出さない）
+
+[paths]
+music4all_dir = "/path/to/music4all"   # ★移すとき：その機械での場所。読むだけ（研究室のPC：音のファイルをこの規定の場所へ移した）
+experiment_dir = "../../../04_実験/実験2_M5の向き"
+raw_log_dir = "../../../04_実験/実験2_M5の向き/05_生データ/本実験"        # 実験1とは別の場所（混ざらないように）
+state_dir = "../../../04_実験/実験2_M5の向き/07_実施ログ/状態_本実験"
+memory_dir = "../../../04_実験/実験1_記憶の入れ替え/01_刺激/メモリ_加工済み"           # 実験1と同じメモリの置き場所
+blind_map_file = "../../../04_実験/実験1_記憶の入れ替え/01_刺激/メモリ_加工済み/伏せた番号_アーリー版.csv"   # 伏せた番号（M5）→ memory_id。道具の中だけで読む
+questions_file = "文面/質問_実験2.toml"   # 実験1の質問＋じょうご型の最後に1問（以前の参加）
+assignment_file = "../../../04_実験/実験2_M5の向き/04_割り付け/割り付け表_実験2.csv"   # tools/割り付け表_実験2を作る.py が作る（全員 課題2＝M5、カフェの順はコミュニティごとに半々）
+texts_dir = "文面"
+
+[tunnel]
+# 外から入るためのトンネル（Tailscale Funnel）。2026-11-14：大学のネットワークが Cloudflare のトンネル（ポート7844）を止めるため替えた
+# Tailscale は管理者の権限なしの形（userspace networking）で動かす。状態の置き場所（Git の外）★移すとき：その機械での場所
+tailscale_state_dir = "~/.memswap-ts"
+# Tailscale Funnel は大学で UDP が止められていて遅い（1回 5〜20秒）ので、ngrok に切り替える（まず無料で試す）。
+# kind："ngrok"＝ngrok だけ／"tailscale"＝Tailscale Funnel だけ／"both"＝両方開ける（参加者に渡すURLは ngrok。途中まで進んだ人は前のURLで続けられる）
+kind = "ngrok"
+ngrok_binary = "/path/to/ngrok"   # 筆者が置いた ngrok（Git には入れない）
+
+[ai_versions]
+# AIへの指示の版（2026-11-18）。名前 = AIへの指示.md と AIの決まった文.toml を置いたフォルダ。本番の指示は 文面/（ここには書かない）。
+# 人ごとに選ぶ：tools/URLを発行する.py --テスト … --指示 最小版。割り付け表に ai_version の列を書いてもよい。書かなければ本番
+# 2026-11-19：最小版を本番（文面/）にしたので、ここの「最小版」はなくした。
+
+[ai]
+# AIの提案（根拠：02_調査と予備実験/検討中/2026-11-14_候補の数と選ぶ曲数の調査.md）
+songs_per_reply = 5             # 1回の提案はちょうど5曲。足りなければ候補の上位で補い、多ければ切る
+tell_ai_picks = true            # 参加者がいま選んでいる曲をAIに知らせる（両方の条件で同じ）
+exclude_shown = true            # すでに選んだ曲と、この課題でAIが一度出した曲を、検索の結果から除く
+
+[experiment]
+name = "実験2"                   # 記録の印（実験1の記録と分ける）
+phase = "main"
+prewarm_blind = ["M5"]          # 起動時に先に読ませるメモリ（伏せた番号）。実験2は M5 だけを使う
+max_active_participants = 2     # 同時に受けられる人数。超えたら待機画面 ★移すとき：検証（V12）で決める
+practice_seconds = 180          # 練習の上限（記録はするが分析に使わない）
+task_seconds = 600              # 課題1・2の時間（全員10分。開始ボタンを押したときから数える）
+grace_seconds = 120             # 時間切れのあと、試聴と入れ替えだけできる延長の上限（「やわらかい終わり」）
+songs_to_pick = 8               # 課題で選ぶ曲数
+practice_songs_to_pick = 0      # 練習を終えるのに要る曲数。2026-11-18：ドラッグの歩をやめ、練習で選ぶのは1曲だけになり、
+                                # 「削除する」の歩で外すと0曲になるので、0にした（練習は分析に使わない）
+heartbeat_timeout_s = 120       # この秒数のあいだ画面から連絡がなければ「離れた」とみなし、枠を空ける
+ready_timeout_s = 180           # 順番が来てから「始める」を押すまで待つ秒数。過ぎたら次の人に譲り、そのあと列の先頭に戻す
+audio_url_ttl_s = 900           # 試聴のURLが使える秒数
+audio_kbps = 0                  # 試聴の音を軽くする（AAC に変換）ときのビットレート（kbps）。0 ならもとの mp3（128kbps）のまま。
+                                # 2026-11-18：外からの入口が遅いので用意した。使うかは筆者が聴いて決める
+
+[leakcheck]
+min_chars = 8                   # メモリと同じ並びがこの文字数以上あれば止める
+max_retries = 2                 # 作り直させる回数の上限。超えたら決まった文に差し替える
+template_min_chars = 16         # AIへの指示そのもの（メモリ以外）と同じ並びがこの文字数以上あっても止める（両条件で同じ）
+
+[catalog]
+# 曲は絞らない（Music4All の全曲を使う）。2026-11-16
+# 理由：絞り込みは筆者の介入になり、絞る理由も見つからなかった。絞らなくても AI が見せた曲は
+#       90〜100% がカフェ向けだった（02_調査と予備実験/検討中/2026-11-15_曲を絞るかの検討.md）。
+
+# 仕組み：include_terms が空なら絞らない。exclude_terms に語を入れると、ジャンルにその語を含む曲だけ外す。
+include_terms = []
+exclude_terms = []
+search_limit = 40               # 参加者の検索で出す曲数の上限
+tool_limit = 10                 # AIの検索の道具が返す曲数の上限
+tool_tags_shown = 3             # AIに見せるタグの数（AIが読む量を減らして速くするため。2026-11-15）
+
+# 日本語で打った語を、Music4All の英語のタグに置き換える表（参加者の検索とAIの検索で同じものを使う）
+[catalog.synonyms]
+"ジャズ" = "jazz"
+"ボサノバ" = "bossa nova"
+"ボサノヴァ" = "bossa nova"
+"フォーク" = "folk"
+"シンガーソングライター" = "singer-songwriter"
+"アコースティック" = "acoustic"
+"ローファイ" = "lo-fi"
+"チル" = "chill"
+"ソウル" = "soul"
+"ラウンジ" = "lounge"
+"ピアノ" = "piano"
+"ギター" = "guitar"
+"女性ボーカル" = "female vocalists"
+"男性ボーカル" = "male vocalists"
+"インスト" = "instrumental"
+"インストゥルメンタル" = "instrumental"
+"ブルース" = "blues"
+"ポップ" = "pop"
+"インディー" = "indie"
+"カントリー" = "country"
+"クラシック" = "classical"
+"落ち着いた" = "mellow"
+"穏やか" = "mellow"
+"明るい" = "happy"
+"リラックス" = "relaxing"
+"ゆったり" = "relaxing"
+"夜" = "night"
+"雨" = "rain"
+"冬" = "winter"
+"夏" = "summer"
+"ブラジル" = "brazilian"
+"フランス" = "french"
+"日本" = "japanese"
+"60年代" = "60s"
+"70年代" = "70s"
+"80年代" = "80s"
+"90年代" = "90s"
+
+[entry]
+# 全員が同じURL（トップのページ）から入る形。「はじめる」を押した人に、割り付け表の次の行を割り振る
+is_test = false                # 2026-11-19 本実験に切り替えた。 同じURLから入った人を「テスト」として記録する（分析の書き出しから外す）。★本実験では false にする
